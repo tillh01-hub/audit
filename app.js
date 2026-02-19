@@ -1,7 +1,7 @@
 const { jsPDF } = window.jspdf;
 
 /* ================================
-   LOAD CHECKLIST FROM ADMIN PANEL
+   MASTER CHECKLIST (YOUR ITEMS)
 ================================ */
 
 let defaultChecklist = [
@@ -26,11 +26,9 @@ let defaultChecklist = [
   { id:19, name:"Orders put away", level:"L1" }
 ];
 
-let checklist = JSON.parse(localStorage.getItem('adminChecklist')) || defaultChecklist;
-
-if(!localStorage.getItem('adminChecklist')){
-  localStorage.setItem('adminChecklist', JSON.stringify(defaultChecklist));
-}
+// FORCE LOAD YOUR LIST
+let checklist = defaultChecklist;
+localStorage.setItem('adminChecklist', JSON.stringify(defaultChecklist));
 
 const failureReasons = [
   "Not Clean",
@@ -44,6 +42,7 @@ const failureReasons = [
 let results = [];
 let currentIndex = 0;
 let currentStream = null;
+let usingRearCamera = true;
 
 /* ================================
    START AUDIT
@@ -67,14 +66,13 @@ function startAudit(){
 }
 
 /* ================================
-   RENDER CHECKLIST ITEM
+   RENDER ITEM
 ================================ */
 
 function renderItem(index){
   const item = checklist[index];
-  const container = document.getElementById("auditSection");
 
-  container.innerHTML = `
+  document.getElementById("auditSection").innerHTML = `
     <div class="section">
       <strong>${item.name} (${item.level})</strong>
 
@@ -85,7 +83,6 @@ function renderItem(index){
       </select>
 
       <div id="failOptions" class="hidden">
-        <label>Failure Reason</label>
         <select id="failReasonSelect" onchange="setFailureReason(${item.id}, this.value)">
           <option value="">Select Reason</option>
           ${failureReasons.map(r=>`<option value="${r}">${r}</option>`).join("")}
@@ -100,28 +97,22 @@ function renderItem(index){
 }
 
 /* ================================
-   HANDLE PASS / FAIL
+   HANDLE RESULT
 ================================ */
 
 function handleResult(id,value){
+
   const item = checklist.find(i=>i.id===id);
 
   let existing = results.find(r=>r.id===id);
+
   if(!existing){
-    results.push({
-      id,
-      name:item.name,
-      level:item.level,
-      status:value,
-      reason:"",
-      photo:null
-    });
+    results.push({id, name:item.name, level:item.level, status:value, reason:"", photo:null});
   } else {
     existing.status = value;
   }
 
-  document.getElementById("failOptions")
-    .classList.toggle("hidden", value !== "Fail");
+  document.getElementById("failOptions").classList.toggle("hidden", value!=="Fail");
 
   const bar = document.getElementById("statusBar");
 
@@ -135,9 +126,6 @@ function handleResult(id,value){
     bar.style.background="#d93025";
     bar.classList.remove("hidden");
   }
-  else{
-    bar.classList.add("hidden");
-  }
 
   openCamera();
 }
@@ -148,30 +136,38 @@ function setFailureReason(id,reason){
 }
 
 /* ================================
-   CAMERA (REAR CAMERA ENABLED)
+   CAMERA WITH SWITCH BUTTON
 ================================ */
 
 async function openCamera(){
 
-  const cameraDiv = document.getElementById("camera");
+  const mode = usingRearCamera ? "environment" : "user";
 
-  cameraDiv.innerHTML = `
+  document.getElementById("camera").innerHTML = `
     <video id="video" autoplay playsinline></video>
-    <button onclick="capturePhoto()">Capture Photo</button>
+    <button onclick="capturePhoto()">Capture</button>
+    <button onclick="switchCamera()">Switch Camera</button>
     <canvas id="canvas" style="display:none;"></canvas>
   `;
 
-  try {
+  if(currentStream){
+    currentStream.getTracks().forEach(track=>track.stop());
+  }
+
+  try{
     currentStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "environment" }
+      video:{ facingMode: mode }
     });
-  } catch (err) {
-    currentStream = await navigator.mediaDevices.getUserMedia({
-      video: true
-    });
+  }catch{
+    currentStream = await navigator.mediaDevices.getUserMedia({ video:true });
   }
 
   document.getElementById("video").srcObject = currentStream;
+}
+
+function switchCamera(){
+  usingRearCamera = !usingRearCamera;
+  openCamera();
 }
 
 function capturePhoto(){
@@ -185,17 +181,15 @@ function capturePhoto(){
 
   ctx.drawImage(video,0,0);
 
-  const dataURL = canvas.toDataURL("image/jpeg", 0.7);
+  const dataURL = canvas.toDataURL("image/jpeg",0.7);
 
   let r = results.find(res=>res.id===checklist[currentIndex].id);
   r.photo = dataURL;
 
   currentStream.getTracks().forEach(track=>track.stop());
 
-  const img = document.getElementById("photo");
-  img.src = dataURL;
-  img.classList.remove("hidden");
-
+  document.getElementById("photo").src = dataURL;
+  document.getElementById("photo").classList.remove("hidden");
   document.getElementById("camera").innerHTML="<p>Photo Captured ✅</p>";
 }
 
@@ -209,59 +203,56 @@ function nextItem(){
   const sel = document.getElementById("resultSelect").value;
 
   if(!sel || !r.photo || (sel==="Fail" && !r.reason)){
-    alert("Complete selection and take photo");
+    alert("Complete selection + photo");
     return;
   }
 
   currentIndex++;
   updateProgress();
 
-  if(currentIndex >= checklist.length){
-    document.getElementById("auditSection").classList.add("hidden");
-    document.getElementById("nextBtn").classList.add("hidden");
+  if(currentIndex>=checklist.length){
     showReview();
-  }
-  else{
+  } else {
     renderItem(currentIndex);
   }
 }
 
 /* ================================
-   REVIEW SECTION
+   REVIEW + SCORE %
 ================================ */
 
 function showReview(){
 
-  const reviewSection = document.getElementById("reviewSection");
-  const container = document.getElementById("reviewContainer");
+  document.getElementById("auditSection").classList.add("hidden");
+  document.getElementById("nextBtn").classList.add("hidden");
 
-  container.innerHTML = "";
+  let passCount = results.filter(r=>r.status==="Pass").length;
+  let score = Math.round((passCount / checklist.length) * 100);
 
-  results.forEach((r, idx) => {
+  let html = `<h2>Review Audit</h2>
+              <h3>Score: ${score}%</h3>`;
 
-    const div = document.createElement("div");
-    div.className = "section";
-
-    div.innerHTML = `
-      <strong>${r.name} (${r.level}) - ${r.status}${r.reason ? " - " + r.reason : ""}</strong>
-      <img src="${r.photo}">
-      <button onclick="editItem(${idx})">Edit</button>
+  results.forEach((r,i)=>{
+    html += `
+      <div class="section">
+        <strong>${r.name} - ${r.status}</strong>
+        <img src="${r.photo}">
+        <button onclick="editItem(${i})">Edit</button>
+      </div>
     `;
-
-    container.appendChild(div);
   });
 
-  reviewSection.classList.remove("hidden");
+  html += `<button onclick="generatePDF()">Confirm & Generate Report</button>`;
+
+  document.getElementById("reviewSection").innerHTML = html;
+  document.getElementById("reviewSection").classList.remove("hidden");
 }
 
 function editItem(index){
-
   currentIndex = index;
-
   document.getElementById("reviewSection").classList.add("hidden");
   document.getElementById("auditSection").classList.remove("hidden");
   document.getElementById("nextBtn").classList.remove("hidden");
-
   renderItem(currentIndex);
 }
 
@@ -270,56 +261,30 @@ function editItem(index){
 ================================ */
 
 function updateProgress(){
-  const progress = Math.floor((currentIndex / checklist.length) * 100);
-  document.getElementById("progressBar").style.width = progress + "%";
+  let progress = Math.floor((currentIndex/checklist.length)*100);
+  document.getElementById("progressBar").style.width = progress+"%";
 }
 
 /* ================================
-   PDF GENERATION
+   PDF
 ================================ */
 
 function generatePDF(){
 
-  const auditor = document.getElementById("auditorName").value.trim();
-  const store = document.getElementById("storeName").value.trim();
-
   const doc = new jsPDF();
-  let y = 20;
+  let y=20;
 
-  doc.setFontSize(18);
   doc.text("AUDIT REPORT",20,y);
   y+=10;
 
-  doc.setFontSize(12);
-  doc.text(`Auditor: ${auditor}`,20,y); y+=8;
-  doc.text(`Store: ${store}`,20,y); y+=8;
-  doc.text(`Date: ${new Date().toLocaleDateString()}`,20,y); y+=12;
-
-  const l3Fail = results.some(r=>r.level==="L3" && r.status==="Fail");
-  const l1Count = results.filter(r=>r.level==="L1" && r.status==="Fail").length;
-  const finalResult = (l3Fail || l1Count >= 8) ? "FAIL" : "PASS";
-
-  doc.text(`FINAL RESULT: ${finalResult}`,20,y);
-  y+=15;
-
   results.forEach(r=>{
-
-    doc.text(`${r.name} (${r.level}): ${r.status}${r.reason ? " - " + r.reason : ""}`,20,y);
+    doc.text(`${r.name}: ${r.status}`,20,y);
     y+=8;
-
     if(r.photo){
-      try{
-        doc.addImage(r.photo,'JPEG',20,y,160,90);
-        y+=95;
-      } catch(e){}
-    }
-
-    if(y>250){
-      doc.addPage();
-      y=20;
+      doc.addImage(r.photo,'JPEG',20,y,160,90);
+      y+=95;
     }
   });
 
-  const filename = `${auditor}_${store}_Audit.pdf`.replace(/\s+/g,'_');
-  doc.save(filename);
+  doc.save("Audit_Report.pdf");
 }
