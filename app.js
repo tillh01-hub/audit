@@ -77,7 +77,11 @@ async function openCamera(){
   cameraDiv.innerHTML = `<video id="video" autoplay></video>
     <button onclick="capturePhoto()">Capture Photo</button>
     <canvas id="canvas" style="display:none;"></canvas>`;
-  currentStream = await navigator.mediaDevices.getUserMedia({video:true});
+currentStream = await navigator.mediaDevices.getUserMedia({
+  video: {
+    facingMode: { exact: "environment" }
+  }
+});
   document.getElementById("video").srcObject = currentStream;
 }
 
@@ -207,3 +211,4 @@ function generatePDF(){
   const filename = `${auditor}_${store}_Audit.pdf`.replace(/\s+/g,'_');
   doc.save(filename);
 }
+
