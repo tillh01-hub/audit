@@ -22,8 +22,6 @@ let checklist = [
   
   let nextId = checklist.length + 1;
   
-  let nextId = checklist.length + 1;
-  
   const checklistContainer = document.getElementById("checklistContainer");
   
   function renderChecklist() {
@@ -74,3 +72,4 @@ let checklist = [
   renderChecklist();
 
   
+
