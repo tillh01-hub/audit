@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Audit Pro Steam Theme</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+</head>
+<body>
+
+<h1>Audit Checklist</h1>
+
+<div id="progressContainer">
+  <div id="progressBar"></div>
+</div>
+
+<div class="section" id="startSection">
+  <label>Auditor Name</label>
+  <input type="text" id="auditorName" placeholder="Enter your name">
+  <label>Store Name</label>
+  <input type="text" id="storeName" placeholder="Enter store name">
+  <button onclick="startAudit()">Start Audit</button>
+</div>
+
+<div id="auditSection" class="hidden"></div>
+<button id="nextBtn" class="hidden" onclick="nextItem()">Next</button>
+
+<div id="reviewSection" class="hidden">
+    <h2>Review Audit</h2>
+    <div id="reviewContainer"></div>
+    <button id="confirmBtn" onclick="generatePDF()">Confirm & Generate Report</button>
+    <button onclick="editPrevious()">Edit Previous Item</button>
+  </div>
+  
+<script src="app.js"></script>
+</body>
+</html>
